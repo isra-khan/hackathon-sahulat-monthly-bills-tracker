@@ -46,7 +46,9 @@ saved bills. The saved-bill table can be filtered by search, service, and status
 and sorted by common fields in either direction; column headers also support
 sorting. Use the edit and delete icon columns to manage entries. Edits are
 validated against the catalogue range, and deletion requires confirmation.
-It does not modify any files in `clean/`.
+The interface can switch between English and Roman Urdu; this changes display
+labels only, not saved bill values or CSV headers. It does not modify any files
+in `clean/`.
 Previously saved entries outside their service range are preserved and marked
 for review, but excluded from totals; new invalid entries are not saved.
 Validation and file-operation errors appear as Streamlit toast notifications.
@@ -57,6 +59,7 @@ Run the focused tests with:
 
 ```bash
 python3 -m unittest -v test_bills_tracker.py
+python3 -m unittest -v test_app_localization.py
 ```
 
 | Case | Expected result | Actual result |
@@ -67,6 +70,7 @@ python3 -m unittest -v test_bills_tracker.py
 | Clean-data integration: load bill services and price ranges | Four catalogue choices with their price ranges are available | Passed: four bill services loaded from `clean/services.csv` |
 | Existing saved out-of-range bill | Preserve it, flag it for review, and exclude it from totals | Passed: record was preserved, flagged, and excluded |
 | Manage saved bills | Update a bill without changing its ID, reject invalid edits, delete a selected entry, and export the CSV columns | Passed: update, validation, delete, and CSV export helpers were tested |
+| Switch interface language | Display payment status and saved-bill controls in Roman Urdu while retaining canonical English status values | Passed: localized widget labels map to `Paid` / `Unpaid` |
 
 ### Flowchart
 

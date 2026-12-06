@@ -7,7 +7,6 @@ from pathlib import Path
 import streamlit as st
 
 from bills_tracker import (
-    PAYMENT_STATUSES,
     create_bill,
     delete_bill,
     export_bills_csv,
@@ -17,12 +16,42 @@ from bills_tracker import (
     save_bill,
     update_bill,
 )
+from translations import (
+    LANGUAGES,
+    ROMAN_URDU_MONTHS,
+    TEXT,
+    canonical_payment_status,
+)
 
 
 BILLS_FILE = Path(__file__).parent / "app_data" / "monthly_bills.csv"
 LOGO_FILE = Path(__file__).parent / "assets" / "sahulatpay-logo.svg"
 
-st.set_page_config(page_title="Sahulat Monthly Bills Tracker", page_icon="💡")
+current_language = st.session_state.get("ui_language", "English")
+st.set_page_config(
+    page_title=f'Sahulat {TEXT[current_language]["page_title"]}',
+    page_icon="💡",
+)
+_language_space, language_control = st.columns([4, 1])
+language = language_control.selectbox(
+    TEXT[current_language]["language"],
+    LANGUAGES,
+    key="ui_language",
+)
+labels = TEXT[language]
+
+
+def _status_label(status):
+    return labels["paid"] if status == "Paid" else labels["unpaid"]
+
+
+def _format_month(month):
+    month_date = date.fromisoformat(f"{month}-01")
+    if language == "English":
+        return month_date.strftime("%B %Y")
+    return f"{ROMAN_URDU_MONTHS[month_date.month - 1]} {month_date.year}"
+
+
 logo_data = base64.b64encode(LOGO_FILE.read_bytes()).decode("ascii")
 st.markdown(
     """
@@ -139,14 +168,13 @@ st.markdown(
     f"""
     <div class="sahulat-brand">
         <img src="data:image/svg+xml;base64,{logo_data}" alt="SahulatPay logo">
-        <h1>Monthly Bills Tracker</h1>
+        <h1>{labels["page_title"]}</h1>
     </div>
     """,
     unsafe_allow_html=True,
 )
 st.markdown(
-    '<p class="sahulat-tagline">Track your own bills using service options '
-    "from the Sahulat catalogue.</p>",
+    f'<p class="sahulat-tagline">{labels["tagline"]}</p>',
     unsafe_allow_html=True,
 )
 
@@ -155,7 +183,7 @@ try:
     bills = load_bills(BILLS_FILE)
 except (OSError, csv.Error, ValueError) as error:
     st.toast(
-        f"Error loading the bill service catalogue or saved bills: {error}",
+        f'{labels["load_error"]}: {error}',
         icon="🚨",
     )
     st.stop()
@@ -165,14 +193,12 @@ saved_out_of_range_count = sum(
 )
 if saved_out_of_range_count:
     st.warning(
-        f"{saved_out_of_range_count} previously saved bill(s) are outside their "
-        "catalogue price range. They are preserved and shown for review, but "
-        "excluded from monthly totals."
+        labels["out_of_range_warning"].format(count=saved_out_of_range_count)
     )
 
-st.subheader("Add a bill")
+st.subheader(labels["add_bill"])
 service = st.selectbox(
-    "Bill service",
+    labels["bill_service"],
     bill_services,
     format_func=lambda item: (
         f'{item["service_name"]} '
@@ -181,22 +207,28 @@ service = st.selectbox(
 )
 with st.form("add_bill_form"):
     bill_name = st.text_input(
-        "Bill or provider name", placeholder="For example, K-Electric"
+        labels["bill_name"],
+        placeholder=labels["bill_name_placeholder"],
+        key="bill_name",
     )
-    st.caption(
-        "Enter the amount on your bill. It must be within the selected service's "
-        "catalogue price range."
+    st.caption(labels["amount_guidance"])
+    bill_month_date = st.date_input(
+        labels["bill_month"], value=date.today(), key="bill_month"
     )
-    bill_month_date = st.date_input("Bill month", value=date.today(), key="bill_month")
     amount_pkr = st.number_input(
-        "Amount (PKR)",
+        labels["amount"],
         value=float(service["min_price_pkr"]),
         step=100.0,
         key=f'amount_{service["service_id"]}',
     )
-    due_date = st.date_input("Due date", value=date.today(), key="due_date")
-    payment_status = st.selectbox("Payment status", PAYMENT_STATUSES)
-    submitted = st.form_submit_button("Save bill")
+    due_date = st.date_input(labels["due_date"], value=date.today(), key="due_date")
+    payment_status_label = st.selectbox(
+        labels["payment_status"],
+        (labels["unpaid"], labels["paid"]),
+        key=f"payment_status_{language}",
+    )
+    payment_status = canonical_payment_status(payment_status_label, language)
+    submitted = st.form_submit_button(labels["save_bill"])
 
 if submitted:
     try:
@@ -210,9 +242,9 @@ if submitted:
         )
         save_bill(bill, BILLS_FILE)
     except (OSError, csv.Error, ValueError) as error:
-        st.toast(f"Error saving this bill: {error}", icon="🚨")
+        st.toast(f'{labels["error_saving"]}: {error}', icon="🚨")
     else:
-        st.success("Bill saved.")
+        st.success(labels["bill_saved"])
         st.rerun()
 
 
@@ -225,7 +257,7 @@ def _close_delete_dialog():
     st.session_state.pop("deleting_bill_id", None)
 
 
-@st.dialog("Edit saved bill", width="small", on_dismiss=_close_edit_dialog)
+@st.dialog(labels["edit_saved_bill"], width="small", on_dismiss=_close_edit_dialog)
 def edit_bill_dialog(bill):
     form_token = st.session_state["edit_form_token"]
     service_index = next(
@@ -238,7 +270,7 @@ def edit_bill_dialog(bill):
     )
     with st.form(f"edit_bill_form_{form_token}"):
         edited_service = st.selectbox(
-            "Bill service",
+            labels["bill_service"],
             bill_services,
             index=service_index,
             format_func=lambda item: (
@@ -249,37 +281,36 @@ def edit_bill_dialog(bill):
             key=f"edit_service_{form_token}",
         )
         edited_name = st.text_input(
-            "Bill or provider name",
+            labels["bill_name"],
             value=bill["bill_name"],
             key=f"edit_name_{form_token}",
         )
         edited_month = st.date_input(
-            "Bill month",
+            labels["bill_month"],
             value=date.fromisoformat(f'{bill["bill_month"]}-01'),
             key=f"edit_month_{form_token}",
         )
-        st.caption(
-            "Amount must be within the selected service's catalogue price range."
-        )
+        st.caption(labels["edit_amount_guidance"])
         edited_amount = st.number_input(
-            "Amount (PKR)",
+            labels["amount"],
             value=float(bill["amount_pkr"]),
             step=100.0,
             key=f"edit_amount_{form_token}",
         )
         edited_due_date = st.date_input(
-            "Due date",
+            labels["due_date"],
             value=date.fromisoformat(bill["due_date"]),
             key=f"edit_due_date_{form_token}",
         )
-        edited_status = st.selectbox(
-            "Payment status",
-            PAYMENT_STATUSES,
-            index=PAYMENT_STATUSES.index(bill["payment_status"]),
-            key=f"edit_status_{form_token}",
+        edited_status_label = st.selectbox(
+            labels["payment_status"],
+            (labels["unpaid"], labels["paid"]),
+            index=0 if bill["payment_status"] == "Unpaid" else 1,
+            key=f"edit_status_{form_token}_{language}",
         )
-        save_changes = st.form_submit_button("Save changes", type="primary")
-        cancel = st.form_submit_button("Cancel")
+        edited_status = canonical_payment_status(edited_status_label, language)
+        save_changes = st.form_submit_button(labels["save_changes"], type="primary")
+        cancel = st.form_submit_button(labels["cancel"])
 
     if cancel:
         _close_edit_dialog()
@@ -296,95 +327,129 @@ def edit_bill_dialog(bill):
             )
             update_bill(bill["bill_id"], updated_bill, BILLS_FILE)
         except (OSError, csv.Error, ValueError) as error:
-            st.toast(f"Error updating this bill: {error}", icon="🚨")
+            st.toast(f'{labels["error_updating"]}: {error}', icon="🚨")
         else:
             _close_edit_dialog()
-            st.toast("Bill updated.", icon="✅")
+            st.toast(labels["bill_updated"], icon="✅")
             st.rerun()
 
 
-@st.dialog("Confirm bill deletion", width="small", on_dismiss=_close_delete_dialog)
+@st.dialog(
+    labels["confirm_delete_title"],
+    width="small",
+    on_dismiss=_close_delete_dialog,
+)
 def confirm_delete_dialog(bill):
-    st.write(f'Are you sure you want to delete **{bill["bill_name"]}**?')
+    st.write(
+        labels["confirm_delete_message"].format(name=f'**{bill["bill_name"]}**')
+    )
     st.caption(
         f'{bill["service_name"]} · {bill["bill_month"]} · '
         f'PKR {float(bill["amount_pkr"]):,.2f}'
     )
     cancel_column, delete_column = st.columns(2)
-    if cancel_column.button("Cancel", use_container_width=True):
+    if cancel_column.button(labels["cancel"], use_container_width=True):
         _close_delete_dialog()
         st.rerun()
     if delete_column.button(
-        "Yes, delete bill", type="primary", use_container_width=True
+        labels["delete_action"], type="primary", use_container_width=True
     ):
         try:
             delete_bill(bill["bill_id"], BILLS_FILE)
         except (OSError, csv.Error, ValueError) as error:
-            st.toast(f"Error deleting this bill: {error}", icon="🚨")
+            st.toast(f'{labels["error_deleting"]}: {error}', icon="🚨")
         else:
             _close_delete_dialog()
-            st.toast("Bill deleted.", icon="✅")
+            st.toast(labels["bill_deleted"], icon="✅")
             st.rerun()
 
 
-st.subheader("Monthly summary")
+st.subheader(labels["monthly_summary"])
 months = sorted(
     {bill["bill_month"] for bill in bills} | {date.today().strftime("%Y-%m")},
     reverse=True,
 )
 selected_month = st.selectbox(
-    "Choose a month to view",
+    labels["choose_month"],
     months,
-    format_func=lambda month: date.fromisoformat(f"{month}-01").strftime("%B %Y"),
+    format_func=_format_month,
 )
 
 paid_total = month_total(bills, selected_month, "Paid")
 unpaid_total = month_total(bills, selected_month, "Unpaid")
 total = paid_total + unpaid_total
 paid_column, due_column, total_column = st.columns(3)
-paid_column.metric("Paid", f"PKR {paid_total:,.2f}")
-due_column.metric("Unpaid", f"PKR {unpaid_total:,.2f}")
-total_column.metric("Total bills", f"PKR {total:,.2f}")
+paid_column.metric(labels["paid"], f"PKR {paid_total:,.2f}")
+due_column.metric(labels["unpaid"], f"PKR {unpaid_total:,.2f}")
+total_column.metric(labels["total_bills"], f"PKR {total:,.2f}")
 
-st.subheader("Saved bills")
+st.subheader(labels["saved_bills"])
 month_bills = [bill for bill in bills if bill["bill_month"] == selected_month]
 
 search_column, service_column, status_column, sort_column, order_column = st.columns(
     [1.7, 1.3, 1, 1.2, 1]
 )
 search_text = search_column.text_input(
-    "Search bills",
-    placeholder="Name, service, amount...",
+    labels["search_bills"],
+    placeholder=labels["search_placeholder"],
     key="saved_bills_search",
 )
-service_options = ["All services", *sorted({bill["service_name"] for bill in bills})]
+all_services_label = labels["all_services"]
+service_options = [all_services_label, *sorted({bill["service_name"] for bill in bills})]
 service_filter = service_column.selectbox(
-    "Service",
+    labels["service_filter"],
     service_options,
-    key="saved_bills_service_filter",
+    key=f"saved_bills_service_filter_{language}",
 )
-status_filter = status_column.selectbox(
-    "Status",
-    ("All statuses", *PAYMENT_STATUSES),
-    key="saved_bills_status_filter",
+all_statuses_label = labels["all_statuses"]
+status_filter_values = {
+    all_statuses_label: "all",
+    labels["unpaid"]: "Unpaid",
+    labels["paid"]: "Paid",
+}
+status_filter_label = status_column.selectbox(
+    labels["status_filter"],
+    tuple(status_filter_values),
+    key=f"saved_bills_status_filter_{language}",
 )
-sort_field = sort_column.selectbox(
-    "Sort by",
-    ("Due date", "Bill / provider", "Service", "Amount (PKR)", "Status"),
-    key="saved_bills_sort_field",
+status_filter = status_filter_values[status_filter_label]
+sort_label_keys = {
+    "due_date": "sort_due_date",
+    "bill_provider": "sort_bill_provider",
+    "service": "sort_service",
+    "amount": "sort_amount",
+    "status": "sort_status",
+}
+sort_options = {
+    labels[label_key]: field
+    for field, label_key in sort_label_keys.items()
+}
+sort_field_label = sort_column.selectbox(
+    labels["sort_by"],
+    tuple(sort_options),
+    key=f"saved_bills_sort_field_{language}",
 )
-sort_order = order_column.selectbox(
-    "Order",
-    ("Ascending", "Descending"),
-    key="saved_bills_sort_order",
+sort_field = sort_options[sort_field_label]
+order_values = {
+    labels["ascending"]: "ascending",
+    labels["descending"]: "descending",
+}
+sort_order_label = order_column.selectbox(
+    labels["order"],
+    tuple(order_values),
+    key=f"saved_bills_sort_order_{language}",
 )
+sort_order = order_values[sort_order_label]
 
 search_term = search_text.casefold().strip()
 filtered_bills = [
     bill
     for bill in month_bills
-    if (service_filter == "All services" or bill["service_name"] == service_filter)
-    and (status_filter == "All statuses" or bill["payment_status"] == status_filter)
+    if (
+        service_filter == all_services_label
+        or bill["service_name"] == service_filter
+    )
+    and (status_filter == "all" or bill["payment_status"] == status_filter)
     and (
         not search_term
         or search_term
@@ -401,31 +466,31 @@ filtered_bills = [
     )
 ]
 sort_keys = {
-    "Due date": lambda bill: bill["due_date"],
-    "Bill / provider": lambda bill: bill["bill_name"].casefold(),
-    "Service": lambda bill: bill["service_name"].casefold(),
-    "Amount (PKR)": lambda bill: float(bill["amount_pkr"]),
-    "Status": lambda bill: bill["payment_status"].casefold(),
+    "due_date": lambda bill: bill["due_date"],
+    "bill_provider": lambda bill: bill["bill_name"].casefold(),
+    "service": lambda bill: bill["service_name"].casefold(),
+    "amount": lambda bill: float(bill["amount_pkr"]),
+    "status": lambda bill: bill["payment_status"].casefold(),
 }
 filtered_bills.sort(
     key=sort_keys[sort_field],
-    reverse=sort_order == "Descending",
+    reverse=sort_order == "descending",
 )
 
 if filtered_bills:
     display_rows = [
         {
-            "Bill / provider": (
+            labels["bill_provider"]: (
                 f'⚠ {bill["bill_name"]}'
                 if bill.get("range_valid", "True") != "True"
                 else bill["bill_name"]
             ),
-            "Service": bill["service_name"],
-            "Amount (PKR)": float(bill["amount_pkr"]),
-            "Due date": date.fromisoformat(bill["due_date"]),
-            "Status": bill["payment_status"],
-            "Edit": ":material/edit:",
-            "Delete": ":material/delete:",
+            labels["service"]: bill["service_name"],
+            labels["amount"]: float(bill["amount_pkr"]),
+            labels["due_date"]: date.fromisoformat(bill["due_date"]),
+            labels["payment_status"]: _status_label(bill["payment_status"]),
+            labels["edit"]: ":material/edit:",
+            labels["delete"]: ":material/delete:",
         }
         for bill in filtered_bills
     ]
@@ -435,35 +500,35 @@ if filtered_bills:
         width="stretch",
         row_height=48,
         column_config={
-            "Bill / provider": st.column_config.TextColumn(
+            labels["bill_provider"]: st.column_config.TextColumn(
                 width=120,
-                help="A ⚠ marks an amount outside the service catalogue range.",
+                help=labels["range_warning_help"],
             ),
-            "Service": st.column_config.TextColumn(width=100),
-            "Amount (PKR)": st.column_config.NumberColumn(width=90),
-            "Due date": st.column_config.DateColumn(
+            labels["service"]: st.column_config.TextColumn(width=100),
+            labels["amount"]: st.column_config.NumberColumn(width=90),
+            labels["due_date"]: st.column_config.DateColumn(
                 format="YYYY-MM-DD",
                 width=100,
             ),
-            "Status": st.column_config.TextColumn(width=80),
-            "Edit": st.column_config.ButtonColumn(
-                "Edit",
+            labels["payment_status"]: st.column_config.TextColumn(width=80),
+            labels["edit"]: st.column_config.ButtonColumn(
+                labels["edit"],
                 width=55,
-                help="Edit this bill",
+                help=labels["edit_help"],
                 type="tertiary",
                 key="edit_bill_action",
             ),
-            "Delete": st.column_config.ButtonColumn(
-                "Delete",
+            labels["delete"]: st.column_config.ButtonColumn(
+                labels["delete"],
                 width=55,
-                help="Delete this bill",
+                help=labels["delete_help"],
                 type="tertiary",
                 key="delete_bill_action",
             ),
         },
         key="saved_bills_grid",
     )
-    st.caption("Sort by a column header or use the controls above to filter and sort.")
+    st.caption(labels["table_help"])
 
     edit_action = st.session_state.get("edit_bill_action")
     delete_action = st.session_state.get("delete_bill_action")
@@ -480,16 +545,16 @@ if filtered_bills:
             st.rerun()
 else:
     if month_bills:
-        st.info("No bills match these filters.")
+        st.info(labels["no_filter_matches"])
     else:
-        st.info("No bills saved for this month yet. Add a bill using the form above.")
+        st.info(labels["no_saved_bills"])
 
 st.download_button(
-    "Download CSV",
+    labels["download_csv"],
     data=export_bills_csv(bills),
     file_name="monthly_bills.csv",
     mime="text/csv",
-    help="Download all saved bills.",
+    help=labels["download_help"],
 )
 
 bill_by_id = {bill["bill_id"]: bill for bill in bills}
@@ -498,7 +563,7 @@ if editing_bill_id:
     bill = bill_by_id.get(editing_bill_id)
     if bill is None:
         _close_edit_dialog()
-        st.toast("That bill is no longer available to edit.", icon="⚠️")
+        st.toast(labels["bill_no_longer_editable"], icon="⚠️")
     else:
         edit_bill_dialog(bill)
 
@@ -507,6 +572,6 @@ if deleting_bill_id:
     bill = bill_by_id.get(deleting_bill_id)
     if bill is None:
         _close_delete_dialog()
-        st.toast("That bill is no longer available to delete.", icon="⚠️")
+        st.toast(labels["bill_no_longer_deletable"], icon="⚠️")
     else:
         confirm_delete_dialog(bill)
