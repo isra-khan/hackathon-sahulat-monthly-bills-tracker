@@ -16,17 +16,6 @@ All records are synthetic and generated for the hackathon. No real people.
 | bookings_lookup.xlsx | ~60 | Booking lookup for order verification (Agentic Basic) |
 | sahulat_policies_faq.md | - | Policy text for grounded answers (Agentic, AI&DS) |
 
-## messy/
-customers_messy.csv, bookings_messy.csv, payments_messy.csv contain planted issues:
-duplicates, inconsistent area/city spelling and spacing, missing emails and prices,
-mixed date formats, negative and extreme prices, lowercase statuses, orphan customer IDs,
-'jazz cash' spelling, amounts stored as text ('1500 PKR').
-Judges: the planted issues are listed here so you can check what was found.
-
-## Keys
-customers.customer_id -> bookings.customer_id; providers.provider_id -> bookings.provider_id;
-services.service_id -> bookings.service_id, providers.service_id; bookings.booking_id -> payments.booking_id, reviews.booking_id.
-
 ## Monthly Bills Tracker
 
 The app reads the bill-service choices and catalogue price ranges from
@@ -82,13 +71,3 @@ python3 -m unittest -v test_app_localization.py
 5. **Limitations and next steps:** User bills are local; the app does not fetch
    real bills or process payments.
 
-### Two-minute demo outline
-
-- **0:00–0:20:** Explain the bill-tracking problem and that entries are user-provided.
-- **0:20–0:55:** Add an unpaid bill with category, month, amount, and due date.
-- **0:55–1:20:** Show it in the saved-bill list and point out the paid/unpaid totals.
-- **1:20–1:40:** Add or show a paid bill and explain the updated summary.
-- **1:40–2:00:** Mention validation, local CSV persistence, and that the app
-  records bills but does not process payments.
-
-AI tools used: GitHub Copilot assisted with code development and review.
