@@ -72,23 +72,6 @@ python3 -m unittest -v test_app_localization.py
 | Manage saved bills | Update a bill without changing its ID, reject invalid edits, delete a selected entry, and export the CSV columns | Passed: update, validation, delete, and CSV export helpers were tested |
 | Switch interface language | Display payment status and saved-bill controls in Roman Urdu while retaining canonical English status values | Passed: localized widget labels map to `Paid` / `Unpaid` |
 
-### Flowchart
-
-```text
-Start
-  -> Load bill services from clean/services.csv
-  -> Load saved personal bills from app_data/monthly_bills.csv
-  -> Enter provider, bill service, month, amount, due date, and status
-  -> Validate fields
-      -> Invalid: show error and return to form
-      -> Valid: save bill to CSV
-  -> Select a month
-  -> Show user's paid/unpaid summary and saved bills
-  -> Edit a bill or confirm its deletion
-  -> Download the saved bills CSV
-  -> End / add another bill
-```
-
 ### Five-slide presentation outline
 
 1. **Problem:** People need a simple way to track household bills.
