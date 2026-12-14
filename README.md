@@ -70,3 +70,12 @@ python3 -m unittest -v test_app_localization.py
 4. **Demonstration and tests:** Add a bill and show normal, invalid, and edge tests.
 5. **Limitations and next steps:** User bills are local; the app does not fetch
    real bills or process payments.
+   
+
+Uploading Screen Recording 2026-12-06 at 3.mp4…
+
+
+
+
+
+
