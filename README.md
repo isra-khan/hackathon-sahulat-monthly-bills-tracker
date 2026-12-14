@@ -72,7 +72,8 @@ python3 -m unittest -v test_app_localization.py
    real bills or process payments.
    
 
-Uploading Screen Recording 2026-12-06 at 3.mp4…
+
+https://github.com/user-attachments/assets/d23caddc-f3d0-48c3-a38a-41be177aaa89
 
 
 
